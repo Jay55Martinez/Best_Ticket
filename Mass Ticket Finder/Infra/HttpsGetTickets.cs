@@ -34,8 +34,17 @@ public class HttpsGetTickets : ILotteryDataProvider
 
             if (games is null || games.Count == 0)
                 throw new InvalidOperationException("No games found from API response.");
+            
+            var result = new List<Game>(games.Count);
+            
+            // Use the GameIds to get the game details
+            foreach (var game in games)
+            {
+                result.Add(await GetGame(Convert.ToString(game.MassGameId), cancellationToken));
+            }
+            // result.Add(await GetGame(Convert.ToString(games[0].MassGameId), cancellationToken));
 
-            return games;
+            return result;
         }
         catch (TaskCanceledException)
         {
@@ -51,6 +60,45 @@ public class HttpsGetTickets : ILotteryDataProvider
         {
             Console.WriteLine($"JSON parsing error: {ex.Message}");
             return new List<Game>();
+        }
+    }
+
+    private async Task<Game> GetGame(string massGameId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await _client.GetAsync(Url + "?gameID=" + massGameId, cancellationToken);
+
+            response.EnsureSuccessStatusCode();
+            
+            var jsonResponseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            
+            var options = new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            };
+            
+            var game = JsonSerializer.Deserialize<Game>(jsonResponseBody, options);
+            
+            if (game is null)
+                throw new InvalidOperationException("No games found from API response.");
+
+            return game;
+        }
+        catch (TaskCanceledException)
+        {
+            Console.WriteLine("Request was canceled.");
+            return new Game();
+        }
+        catch (HttpRequestException ex)
+        {
+            Console.WriteLine($"Network error while fetching games: {ex.Message}");
+            return new Game();
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"JSON parsing error: {ex.Message}");
+            return new Game();
         }
     }
 }
